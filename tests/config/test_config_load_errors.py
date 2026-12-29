@@ -4,6 +4,7 @@ import asyncio
 import json
 import os
 import stat
+import sys
 from contextlib import suppress
 from pathlib import Path
 
@@ -71,6 +72,21 @@ def test_load_config_defaults_env_resolution_and_legacy_cleanup(
         assert "api" not in saved
         assert saved["gateway"]["port"] == 18792
         assert saved["providers"]["custom"]["apiBase"] == "http://model:8000/v1"
+
+
+def test_load_config_wraps_oversized_json_integer(tmp_path) -> None:
+    limit = sys.get_int_max_str_digits()
+    if not limit:
+        pytest.skip("Integer string conversion limit is disabled")
+    path = tmp_path / "config.json"
+    path.write_text('{"gateway": {"port": ' + "9" * (limit + 1) + '}}', encoding="utf-8")
+
+    with pytest.raises(ConfigLoadError) as exc_info:
+        load_config(path)
+
+    assert exc_info.value.kind == "invalid_json"
+    assert exc_info.value.path == path
+    assert isinstance(exc_info.value.__cause__, ValueError)
 
 
 def test_load_config_fails_fast_on_invalid_json_root_and_schema(tmp_path) -> None:
