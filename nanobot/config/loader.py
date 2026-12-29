@@ -70,7 +70,17 @@ def _load_config(path: Path, if_missing: Callable[[], Config]) -> tuple[Config, 
             _apply_ssrf_whitelist(clone)
             return clone, False
         with path.open(encoding="utf-8-sig") as handle:
-            data = json.load(handle)
+            try:
+                data = json.load(handle)
+            except (json.JSONDecodeError, UnicodeDecodeError):
+                raise  # Keep the more specific diagnostics below.
+            except ValueError as exc:
+                # CPython can reject integer literals over its digit limit.
+                raise ConfigLoadError(
+                    path,
+                    kind="invalid_json",
+                    summary="Unable to parse a value in the JSON configuration.",
+                ) from exc
     except FileNotFoundError:
         try:
             config = if_missing()
